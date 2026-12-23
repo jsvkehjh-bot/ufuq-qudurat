@@ -13330,6 +13330,57 @@
     window.addEventListener('DOMContentLoaded', () => {
       render();
     });
-  </script>
+  </script> <script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import {
+    getAuth,
+    GoogleAuthProvider,
+    signInWithPopup,
+    signInWithEmailAndPassword,
+    createUserWithEmailAndPassword,
+    onAuthStateChanged,
+    signOut
+  } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import {
+    getFirestore,
+    doc,
+    setDoc,
+    collection,
+    addDoc,
+    serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyD9A8oPSBc4arhj7lndIVbcTh...",
+    authDomain: "ufuq-qudurat.firebaseapp.com",
+    projectId: "ufuq-qudurat",
+    storageBucket: "ufuq-qudurat.firebasestorage.app",
+    messagingSenderId: "587668765677",
+    appId: "1:587668765677:web:2b04f2896cce...",
+    measurementId: "G-9WPZSE9WHT"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const googleProvider = new GoogleAuthProvider();
+
+  window.ufuqFirebase = {
+    auth,
+    db,
+    loginGoogle: async () => (await signInWithPopup(auth, googleProvider)).user,
+    loginEmail: (email, pass) => signInWithEmailAndPassword(auth, email, pass),
+    registerEmail: (email, pass) => createUserWithEmailAndPassword(auth, email, pass),
+    logout: () => signOut(auth),
+    saveScore: async (uid, payload) => {
+      await addDoc(collection(db, "users", uid, "scores"), {
+        ...payload,
+        createdAt: serverTimestamp()
+      });
+      await setDoc(doc(db, "users", uid), { lastActive: serverTimestamp() }, { merge: true });
+    },
+    onUserChange: (cb) => onAuthStateChanged(auth, cb)
+  };
+</script>
 </body>
-</html>
+</html> 
