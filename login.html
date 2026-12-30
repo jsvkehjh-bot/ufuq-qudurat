@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل الدخول — منصة أفق القدرة</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+    <div class="text-center space-y-1">
+      <h1 class="text-2xl font-bold text-white">أفق القدرة</h1>
+      <p class="text-sm text-slate-400">سجّل دخولك لحفظ نتائجك ومجموعاتك عبر الأجهزة</p>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 bg-slate-800/70 p-1 rounded-xl">
+      <button id="tabLogin" type="button" class="py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white">
+        تسجيل الدخول
+      </button>
+      <button id="tabRegister" type="button" class="py-2 rounded-lg text-sm font-semibold text-slate-300">
+        حساب جديد
+      </button>
+    </div>
+
+    <form id="authForm" class="space-y-3">
+      <div id="nameField" class="hidden">
+        <label class="block text-xs text-slate-300 mb-1">الاسم الكامل</label>
+        <input id="fullName" type="text" placeholder="مثال: عبدالله محمد"
+          class="w-full rounded-xl bg-slate-800 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-500" />
+      </div>
+
+      <div>
+        <label class="block text-xs text-slate-300 mb-1">البريد الإلكتروني</label>
+        <input id="email" type="email" required placeholder="student@example.com"
+          class="w-full rounded-xl bg-slate-800 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-500" />
+      </div>
+
+      <div>
+        <label class="block text-xs text-slate-300 mb-1">كلمة المرور</label>
+        <input id="password" type="password" required minlength="6" placeholder="6 أحرف على الأقل"
+          class="w-full rounded-xl bg-slate-800 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-500" />
+      </div>
+
+      <button id="submitBtn" type="submit"
+        class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm transition">
+        دخول
+      </button>
+    </form>
+
+    <div class="relative flex items-center py-1">
+      <div class="flex-grow border-t border-slate-800"></div>
+      <span class="px-3 text-xs text-slate-500">أو</span>
+      <div class="flex-grow border-t border-slate-800"></div>
+    </div>
+
+    <button id="googleBtn" type="button"
+      class="w-full py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 font-semibold text-sm transition">
+      المتابعة بحساب Google
+    </button>
+
+    <p id="statusMsg" class="text-xs text-center min-h-[1.25rem] text-amber-300"></p>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      onAuthStateChanged,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      updateProfile,
+      GoogleAuthProvider,
+      signInWithPopup
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD9A8oPSBc4arhj7lndIVbcThpI7Gx8riM",
+      authDomain: "ufuq-qudurat.firebaseapp.com",
+      projectId: "ufuq-qudurat",
+      storageBucket: "ufuq-qudurat.firebasestorage.app",
+      messagingSenderId: "587668765677",
+      appId: "1:587668765677:web:a3e50a53a6a36d2a2dc5e4",
+      measurementId: "G-Z1FP862C7L"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let mode = "login";
+    const tabLogin = document.getElementById("tabLogin");
+    const tabRegister = document.getElementById("tabRegister");
+    const nameField = document.getElementById("nameField");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusMsg = document.getElementById("statusMsg");
+
+    function setMode(nextMode) {
+      mode = nextMode;
+      const isRegister = mode === "register";
+      nameField.classList.toggle("hidden", !isRegister);
+      submitBtn.textContent = isRegister ? "إنشاء حساب" : "دخول";
+      tabLogin.className = "py-2 rounded-lg text-sm font-semibold " + (!isRegister ? "bg-emerald-600 text-white" : "text-slate-300");
+      tabRegister.className = "py-2 rounded-lg text-sm font-semibold " + (isRegister ? "bg-emerald-600 text-white" : "text-slate-300");
+      statusMsg.textContent = "";
+    }
+
+    tabLogin.addEventListener("click", () => setMode("login"));
+    tabRegister.addEventListener("click", () => setMode("register"));
+
+    async function ensureUserProfile(user, explicitName = "") {
+      const userRef = doc(db, "users", user.uid);
+      const snap = await getDoc(userRef);
+      const displayName = explicitName || user.displayName || user.email?.split("@")[0] || "طالب";
+
+      if (!snap.exists()) {
+        await setDoc(userRef, {
+          uid: user.uid,
+          name: displayName,
+          email: user.email || "",
+          role: "student",
+          createdAt: serverTimestamp(),
+          lastLoginAt: serverTimestamp()
+        });
+      } else {
+        await setDoc(userRef, { lastLoginAt: serverTimestamp() }, { merge: true });
+      }
+    }
+
+    document.getElementById("authForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const fullName = document.getElementById("fullName").value.trim();
+
+      statusMsg.className = "text-xs text-center min-h-[1.25rem] text-amber-300";
+      statusMsg.textContent = "جاري التحقق...";
+
+      try {
+        if (mode === "register") {
+          const cred = await createUserWithEmailAndPassword(auth, email, password);
+          if (fullName) {
+            await updateProfile(cred.user, { displayName: fullName });
+          }
+          await ensureUserProfile(cred.user, fullName);
+        } else {
+          const cred = await signInWithEmailAndPassword(auth, email, password);
+          await ensureUserProfile(cred.user);
+        }
+        window.location.replace("./index.html");
+      } catch (err) {
+        statusMsg.className = "text-xs text-center min-h-[1.25rem] text-rose-400";
+        statusMsg.textContent = "تعذر إتمام العملية: تأكد من البيانات أو تفعيل طريقة الدخول في Firebase.";
+      }
+    });
+
+    document.getElementById("googleBtn").addEventListener("click", async () => {
+      statusMsg.className = "text-xs text-center min-h-[1.25rem] text-amber-300";
+      statusMsg.textContent = "جاري فتح نافذة Google...";
+      try {
+        const provider = new GoogleAuthProvider();
+        const cred = await signInWithPopup(auth, provider);
+        await ensureUserProfile(cred.user);
+        window.location.replace("./index.html");
+      } catch (err) {
+        statusMsg.className = "text-xs text-center min-h-[1.25rem] text-rose-400";
+        statusMsg.textContent = "تعذر الدخول بحساب Google. تأكد من تفعيله وإضافة دومين GitHub Pages.";
+      }
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        window.location.replace("./index.html");
+      }
+    });
+  </script>
+</body>
+</html>
