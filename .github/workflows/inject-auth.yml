@@ -1,0 +1,97 @@
+name: Inject Firebase Auth into index.html
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  inject:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Inject auth script before </body>
+        run: |
+          node -e '
+          const fs = require("fs");
+          const file = "index.html";
+          let html = fs.readFileSync(file, "utf8");
+          const marker = "<!-- UFUQ_FIREBASE_AUTH -->";
+          if (html.includes(marker)) {
+            console.log("Already injected");
+            process.exit(0);
+          }
+          const snippet = `
+${marker}
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyD9A8oPSBc4arhj7lndIVbcThpI7Gx8riM",
+    authDomain: "ufuq-qudurat.firebaseapp.com",
+    projectId: "ufuq-qudurat",
+    storageBucket: "ufuq-qudurat.firebasestorage.app",
+    messagingSenderId: "587668765677",
+    appId: "1:587668765677:web:a3e50a53a6a36d2a2dc5e4",
+    measurementId: "G-Z1FP862C7L"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  let currentUser = null;
+
+  onAuthStateChanged(auth, (user) => {
+    if (!user) {
+      window.location.replace("./login.html");
+      return;
+    }
+    currentUser = user;
+    window.ufuqUser = user;
+    window.dispatchEvent(new CustomEvent("ufuq:auth-ready", { detail: user }));
+  });
+
+  window.ufuqSaveResult = async function (payload = {}) {
+    if (!currentUser) return null;
+    return await addDoc(collection(db, "results"), {
+      uid: currentUser.uid,
+      email: currentUser.email || "",
+      name: currentUser.displayName || currentUser.email?.split("@")[0] || "طالب",
+      groupCode: payload.groupCode || "",
+      sectionType: payload.sectionType || "mixed",
+      score: payload.score ?? 0,
+      total: payload.total ?? 0,
+      createdAt: serverTimestamp()
+    });
+  };
+
+  window.ufuqLogout = async function () {
+    await signOut(auth);
+    window.location.replace("./login.html");
+  };
+</script>
+`;
+          if (/<\/body>/i.test(html)) {
+            html = html.replace(/<\/body>/i, snippet + "\n</body>");
+          } else {
+            html += "\n" + snippet;
+          }
+          fs.writeFileSync(file, html, "utf8");
+          '
+
+      - name: Commit updated index.html
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git add index.html
+            git commit -m "Add Firebase auth guard and result saver to index.html"
+            git push
+          fi
